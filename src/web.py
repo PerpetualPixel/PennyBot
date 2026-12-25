@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sqlite3
 from datetime import datetime
 from html import escape
@@ -19,7 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import catalog, diff_engine
 from .alerts import format_cents
-from .db import connect, to_iso
+from .db import connect, to_iso, utc_now
 
 IMAGE_TYPES = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
@@ -49,8 +50,13 @@ def dashboard_rows(
     store_id: str | None = None,
     zip_code: str | None = None,
     as_of: datetime | None = None,
+    static: bool = False,
 ) -> list[dict]:
-    """Tracked items with their current state, most likely penny first."""
+    """Tracked items with their current state, most likely penny first.
+
+    With ``static=True`` local pictures are referenced as relative files
+    (``images/<sku>.<ext>``) for the exported site instead of the server route.
+    """
     rows = []
     for row in diff_engine.tracked_items(conn, store_id=store_id, zip_code=zip_code):
         state = diff_engine.evaluate_tracked(conn, row, as_of)
@@ -63,7 +69,10 @@ def dashboard_rows(
         else:
             status = None
         image = None
-        if find_local_image(row["sku"]):
+        local_image = find_local_image(row["sku"])
+        if local_image and static:
+            image = f"images/{local_image.name}"
+        elif local_image:
             image = f"/images/{row['sku']}"
         elif row["image_url"] and row["image_url"].lower().startswith(("http://", "https://")):
             image = row["image_url"]
@@ -141,6 +150,8 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;col
 .bar i{display:block;height:100%;background:currentColor}
 .score .note{font-size:12px;font-weight:600;margin-top:6px}
 .hot{color:var(--hot)}.warm{color:var(--warm)}.cool{color:var(--cool)}.ok{color:var(--ok)}
+.notice{background:var(--chip);border-left:4px solid var(--accent);border-radius:6px;
+padding:10px 12px;margin:16px 0 0}
 .empty{text-align:center;color:var(--muted);padding:40px 0}
 footer{color:var(--muted);font-size:12px;margin-top:24px}
 @media (max-width:640px){.card{grid-template-columns:80px 1fr}.thumb{width:80px;height:80px}
@@ -243,8 +254,16 @@ def _card(row: dict) -> str:
 </article>"""
 
 
-def render_page(rows: list[dict], store: sqlite3.Row | dict | None = None) -> str:
+def render_page(
+    rows: list[dict],
+    store: sqlite3.Row | dict | None = None,
+    *,
+    generated_at: datetime | None = None,
+    notice: str | None = None,
+) -> str:
     """Render the dashboard as one self-contained HTML document."""
+    notice_html = f'<p class="notice">{escape(notice)}</p>' if notice else ""
+    updated = f" Updated {escape(to_iso(generated_at))}." if generated_at else ""
     if store:
         where = (f"{escape(store['name'])} · {escape(store['city'])}, "
                  f"{escape(store['state'])} {escape(store['zip_code'])}")
@@ -269,6 +288,7 @@ def render_page(rows: list[dict], store: sqlite3.Row | dict | None = None) -> st
 <title>PennyBot - items to check</title><style>{_CSS}</style></head>
 <body><div class="wrap">
 <header><h1>Items to check for penny prices</h1><p>{where} · sorted by penny likelihood</p></header>
+{notice_html}
 <div class="tiles">{tiles_html}</div>
 <div class="controls">
 <input id="q" type="search" placeholder="Search name, SKU or UPC" aria-label="Search">
@@ -279,10 +299,34 @@ def render_page(rows: list[dict], store: sqlite3.Row | dict | None = None) -> st
 <p id="empty" class="empty" hidden>No items match. Run <code>python -m src.cli seed</code> or
 import a CSV to add some.</p>
 <footer>Likelihood is a local estimate from the markdown stage, weeks on clearance and online
-availability. Only a register scan or receipt confirms a $0.01 price.</footer>
+availability. Only a register scan or receipt confirms a $0.01 price.{updated}</footer>
 </div>
 <template id="ph">{_PLACEHOLDER}</template>
 <script>{_JS}</script></body></html>"""
+
+
+def export_site(
+    conn: sqlite3.Connection,
+    out_dir: str | Path,
+    *,
+    store_id: str = catalog.STORE_ID,
+    notice: str | None = None,
+    as_of: datetime | None = None,
+) -> Path:
+    """Write the dashboard as static files (for GitHub Pages or any file host)."""
+    out = Path(out_dir)
+    (out / "images").mkdir(parents=True, exist_ok=True)
+    as_of = as_of or utc_now()
+    rows = dashboard_rows(conn, store_id=store_id, as_of=as_of, static=True)
+    for row in rows:
+        local_image = find_local_image(row["sku"])
+        if local_image:
+            shutil.copyfile(local_image, out / "images" / local_image.name)
+    page = render_page(rows, catalog.get_store(conn, store_id), generated_at=as_of, notice=notice)
+    (out / "index.html").write_text(page, encoding="utf-8")
+    (out / "items.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    (out / ".nojekyll").write_text("")
+    return out / "index.html"
 
 
 def make_server(db_path: str | None, host: str = "127.0.0.1", port: int = 8765) -> ThreadingHTTPServer:

@@ -139,3 +139,47 @@ def test_server_serves_page_api_and_images(tmp_path, monkeypatch, capsys):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_build_site_sample_fallback_and_static_images(tmp_path, monkeypatch, capsys):
+    images = tmp_path / "images"
+    images.mkdir()
+    (images / "1004571.jpg").write_bytes(b"jpegbytes")
+    monkeypatch.setenv("PENNYBOT_IMAGES", str(images))
+    empty = tmp_path / "obs"
+    empty.mkdir()
+    out = tmp_path / "site"
+    assert cli.main(["--db", str(tmp_path / "a.db"), "build-site", "--out", str(out),
+                     "--from-csv", str(empty)]) == 0
+    page = (out / "index.html").read_text()
+    assert "Sample data." in page and "Updated 20" in page
+    assert 'src="images/1004571.jpg"' in page
+    assert (out / "images" / "1004571.jpg").read_bytes() == b"jpegbytes"
+    assert (out / ".nojekyll").exists()
+    assert len(json.loads((out / "items.json").read_text())) == 10
+
+
+def test_build_site_from_csv(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("PENNYBOT_IMAGES", str(tmp_path / "none"))
+    obs = tmp_path / "obs"
+    obs.mkdir()
+    (obs / "mine.csv").write_text(
+        "sku,price_cents,observed_at,name,regular_price_cents,aisle,bay,verified\n"
+        "555,2206,2026-01-01T16:00:00Z,My Light,2998,12,004,\n"
+        "555,502,2026-02-01T16:00:00Z,,,,,\n"
+        "555,1,2026-03-01T16:00:00Z,,,,,1\n"
+    )
+    out = tmp_path / "site"
+    assert cli.main(["--db", str(tmp_path / "b.db"), "build-site", "--out", str(out),
+                     "--from-csv", str(obs)]) == 0
+    items = json.loads((out / "items.json").read_text())
+    assert [(i["sku"], i["penny_status"], i["aisle"], i["regular_price_cents"]) for i in items] == [
+        ("555", "verified", "12", 2998)
+    ]
+    page = (out / "index.html").read_text()
+    assert "My Light" in page and "Sample data." not in page
+
+    (obs / "bad.csv").write_text("sku,price_cents\n555,1203\n")  # no observed_at
+    assert cli.main(["--db", str(tmp_path / "c.db"), "build-site", "--out", str(tmp_path / "s2"),
+                     "--from-csv", str(obs)]) == 1
+    assert "observed_at is required" in capsys.readouterr().err

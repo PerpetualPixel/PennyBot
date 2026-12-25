@@ -112,13 +112,17 @@ def import_csv(
     *,
     store_id: str = catalog.STORE_ID,
     source: str = "manual",
+    require_timestamp: bool = False,
 ) -> ImportResult:
     """Import observed prices from a local CSV file.
 
     Required columns: ``sku``, ``price_cents``. Optional: ``observed_at``
     (ISO-8601, UTC assumed if no offset; defaults to now), ``name``,
     ``category``, ``upc``, ``regular_price_cents``, ``available_online``,
-    ``image_url`` (http/https), ``aisle``, ``bay``.
+    ``image_url`` (http/https), ``aisle``, ``bay``, ``verified`` (1 = a
+    register scan or receipt you made yourself; recorded as crowdsourced).
+    ``require_timestamp`` rejects rows without ``observed_at``, for files that
+    are re-imported on every site build.
     Unknown SKUs are added to the catalog. Bad rows are skipped and reported.
     """
     result = ImportResult()
@@ -144,6 +148,9 @@ def import_csv(
                     observed_at = parse_ts(raw_ts) if raw_ts else None
                 except ValueError:
                     raise IngestError(f"invalid observed_at {raw_ts!r}") from None
+                if require_timestamp and observed_at is None:
+                    raise IngestError("observed_at is required")
+                verified = _parse_bool(row.get("verified"), default=False)
                 raw_regular = (row.get("regular_price_cents") or "").strip()
                 try:
                     regular = _check_price(int(raw_regular)) if raw_regular else None
@@ -164,15 +171,19 @@ def import_csv(
                     regular_price_cents=regular,
                     image_url=image_url,
                 )
-                record_snapshot(
-                    conn,
-                    store_id=store_id,
-                    sku=sku,
-                    price_cents=price_cents,
-                    source=source,
-                    observed_at=observed_at,
-                    available_online=online,
-                )
+                if verified:
+                    submit_scan(conn, sku=sku, price_cents=price_cents, store_id=store_id,
+                                observed_at=observed_at)
+                else:
+                    record_snapshot(
+                        conn,
+                        store_id=store_id,
+                        sku=sku,
+                        price_cents=price_cents,
+                        source=source,
+                        observed_at=observed_at,
+                        available_online=online,
+                    )
                 if aisle or bay:
                     catalog.set_location(conn, store_id, sku, aisle, bay)
                 result.imported += 1

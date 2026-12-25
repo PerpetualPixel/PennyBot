@@ -28,6 +28,7 @@ Build a small, local-first MVP that tracks Home Depot clearance price transition
 - Alerts are deduplicated by `(store_id, sku, alert_type, stage)`.
 - Aisle/bay is per store (`item_locations`) and user-entered: `set-location`, `submit-scan --aisle/--bay`, or CSV `aisle`/`bay` columns. Seeded locations are placeholders.
 - Pictures are user-supplied: a file named `<sku>.jpg|jpeg|png|webp|gif` in `data/images/` (or `PENNYBOT_IMAGES`), or an http(s) `image_url` on the item. Nothing is downloaded from retailer sites.
+- Hosted dashboard: `.github/workflows/pages.yml` publishes a static build to GitHub Pages on every push to `main` and once a day. Its only data source is the CSVs in `data/observations/` (rows need `observed_at`; `verified=1` marks a register scan/receipt). With no CSV there it shows sample data. The local SQLite file is never published.
 - The database path is `PENNYBOT_DB` or `--db`, defaulting to `./pennybot.db`.
 
 ## Commands
@@ -38,4 +39,5 @@ Build a small, local-first MVP that tracks Home Depot clearance price transition
 - `python -m src.cli submit-scan --sku <SKU> --price-cents 1` — Log a verified in-store scan.
 - `python -m src.cli serve` — Open the dashboard at http://127.0.0.1:8765 (`--port` to change).
 - `python -m src.cli set-location --sku <SKU> --aisle 12 --bay 004` — Record where an item is shelved (`--image-url` sets its picture).
+- `python -m src.cli --db /tmp/build.db build-site --out _site --from-csv data/observations` — Build the static site exactly as CI does.
 - `python -m src.cli status` — Show the current stage of every tracked SKU.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
+from pathlib import Path
 
 from . import alerts, catalog, diff_engine, ingest, web
 from .db import connect, parse_ts, utc_now
@@ -146,6 +147,31 @@ def cmd_serve(conn, args) -> int:
     return 0
 
 
+def cmd_build_site(conn, args) -> int:
+    notice = None
+    if args.from_csv is not None:
+        files = sorted(Path(args.from_csv).glob("*.csv"))
+        if files:
+            catalog.upsert_store(conn)
+            failed = False
+            for path in files:
+                result = ingest.import_csv(conn, str(path), require_timestamp=True)
+                print(f"Imported {result.imported} snapshot(s) from {path}.")
+                for error in result.errors:
+                    failed = True
+                    print(f"  {path}: {error}", file=sys.stderr)
+            if failed:
+                print("error: fix the rows above; the site was not built", file=sys.stderr)
+                return 1
+        else:
+            seed(conn)
+            notice = (f"Sample data. Add a CSV of your own observations to "
+                      f"{args.from_csv}/ to replace it.")
+    path = web.export_site(conn, args.out, notice=notice)
+    print(f"Wrote {path}")
+    return 0
+
+
 def cmd_status(conn, args) -> int:
     _print_status(conn, store_id=args.store_id, zip_code=args.zip)
     return 0
@@ -192,6 +218,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
     p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("build-site", help="write the dashboard as static files")
+    p.add_argument("--out", default="_site")
+    p.add_argument("--from-csv", metavar="DIR",
+                   help="load every CSV in DIR first (use a fresh --db); sample data if none")
+    p.set_defaults(func=cmd_build_site)
 
     p = sub.add_parser("status", help="show the current stage of every tracked SKU")
     p.add_argument("--store-id")

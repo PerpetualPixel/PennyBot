@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 data/images/*
 !data/images/README.md
+_site/

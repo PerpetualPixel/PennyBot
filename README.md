@@ -18,4 +18,7 @@ pytest
 Product photos: drop `<sku>.jpg` into `data/images/`, or set an image URL with
 `set-location --image-url` or a CSV `image_url` column.
 
+Hosted dashboard: enable GitHub Pages (Settings -> Pages -> Source: GitHub Actions). It
+rebuilds on every push to `main` and daily, from the CSVs in `data/observations/`.
+
 See `CLAUDE.md` for architecture and data conventions.
