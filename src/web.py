@@ -26,6 +26,7 @@ IMAGE_TYPES = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
     ".webp": "image/webp", ".gif": "image/gif",
 }
+LOGO_PATH = Path(__file__).parent / "static" / "logo.png"
 _SKU_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -111,6 +112,8 @@ _CSS = """
 body{margin:0;background:var(--bg);color:var(--ink);
 font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:24px 16px 56px}
+header{display:flex;gap:14px;align-items:center}
+.logo{border-radius:12px;flex:none}
 header h1{margin:0;font-size:24px;letter-spacing:-.01em}
 header p{margin:4px 0 0;color:var(--muted)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:20px 0}
@@ -285,9 +288,11 @@ def render_page(
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PennyBot - items to check</title><style>{_CSS}</style></head>
+<title>PennyBot - items to check</title>
+<link rel="icon" type="image/png" href="logo.png"><link rel="apple-touch-icon" href="logo.png"><style>{_CSS}</style></head>
 <body><div class="wrap">
-<header><h1>Items to check for penny prices</h1><p>{where} · sorted by penny likelihood</p></header>
+<header><img class="logo" src="logo.png" alt="PennyBot logo" width="52" height="52">
+<div><h1>Items to check for penny prices</h1><p>{where} · sorted by penny likelihood</p></div></header>
 {notice_html}
 <div class="tiles">{tiles_html}</div>
 <div class="controls">
@@ -325,6 +330,7 @@ def export_site(
     page = render_page(rows, catalog.get_store(conn, store_id), generated_at=as_of, notice=notice)
     (out / "index.html").write_text(page, encoding="utf-8")
     (out / "items.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
+    shutil.copyfile(LOGO_PATH, out / "logo.png")
     (out / ".nojekyll").write_text("")
     return out / "index.html"
 
@@ -350,6 +356,9 @@ def make_server(db_path: str | None, host: str = "127.0.0.1", port: int = 8765) 
                     self._send(404, "text/plain; charset=utf-8", b"not found")
                 else:
                     self._send(200, IMAGE_TYPES[path.suffix.lower()], path.read_bytes())
+                return
+            if url.path == "/logo.png":
+                self._send(200, "image/png", LOGO_PATH.read_bytes())
                 return
             if url.path not in ("/", "/api/items"):
                 self._send(404, "text/plain; charset=utf-8", b"not found")

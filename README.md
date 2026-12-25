@@ -1,4 +1,4 @@
-# PennyBot
+# <img src="src/static/logo.png" alt="" width="40" align="top"> PennyBot
 
 Local-first tracker for clearance markdown stages (`.06` -> `.04` -> `.03` -> `.02` -> `$0.01`)
 at a single test store (Charlottesville, VA, ZIP 22901). Data comes only from local CSV

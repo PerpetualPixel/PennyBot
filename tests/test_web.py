@@ -132,6 +132,10 @@ def test_server_serves_page_api_and_images(tmp_path, monkeypatch, capsys):
         with urllib.request.urlopen(base + "/images/1004571") as resp:
             assert resp.headers["Content-Type"] == "image/jpeg"
             assert resp.read() == b"jpegbytes"
+        with urllib.request.urlopen(base + "/logo.png") as resp:
+            assert resp.headers["Content-Type"] == "image/png"
+            assert resp.read()[:8] == b"\x89PNG\r\n\x1a\n"
+        assert 'src="logo.png"' in page
         for bad in ("/images/..%2F..%2Fetc%2Fpasswd", "/images/nope", "/other"):
             with pytest.raises(urllib.error.HTTPError) as err:
                 urllib.request.urlopen(base + bad)
@@ -156,6 +160,7 @@ def test_build_site_sample_fallback_and_static_images(tmp_path, monkeypatch, cap
     assert 'src="images/1004571.jpg"' in page
     assert (out / "images" / "1004571.jpg").read_bytes() == b"jpegbytes"
     assert (out / ".nojekyll").exists()
+    assert (out / "logo.png").read_bytes()[:4] == b"\x89PNG"
     assert len(json.loads((out / "items.json").read_text())) == 10
 
 
