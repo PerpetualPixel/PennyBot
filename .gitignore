@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+*.db
+*.db-journal
+.venv/
+data/images/*
+!data/images/README.md
+_site/
