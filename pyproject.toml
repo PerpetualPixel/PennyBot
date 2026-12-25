@@ -1,0 +1,12 @@
+[project]
+name = "pennybot"
+version = "0.1.0"
+description = "Local clearance and penny tracker MVP (Charlottesville test)"
+requires-python = ">=3.12"
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

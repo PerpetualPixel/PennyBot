@@ -1,0 +1,36 @@
+# CLAUDE.md — Local Clearance & Penny Tracker (Charlottesville Test)
+
+## Goal
+Build a small, local-first MVP that tracks Home Depot clearance price transitions (e.g., `.06` -> `.04` -> `.03` -> `.02` -> `$0.01`) for a single store location (Charlottesville, VA) and fires local alerts when a SKU drops stages or gets verified at `$0.01`.
+
+## Architecture
+- **Stack:** Python 3.12+ CLI (stdlib only at runtime) + SQLite for local dev, easily portable to Postgres later.
+- **Core modules:**
+  1. `src/catalog.py` — Master SKU/UPC list and store config (`STORE_ID`, `ZIP_CODE=22901`).
+  2. `src/ingest.py` — Compliant ingestion layer supporting:
+     - Synthetic/mock price snapshots for testing state transitions.
+     - Manual CSV import of SKUs and observed shelf prices.
+     - User-submitted scan/receipt records (`source="crowdsourced"`).
+     - Strict rule: **do not** implement WAF/CAPTCHA bypasses, proxy rotation, or aggressive scraping against retailer endpoints. Only query authorized/public APIs or local fixtures, respecting rate limits. The current code makes no retailer network requests at all.
+  3. `src/db.py` — SQLite schema for `items`, `stores`, `price_snapshots` (append-only time-series), `alerts`, and `receipt_verifications`.
+  4. `src/diff_engine.py` — Compares latest snapshot against prior state:
+     - Flags markdown-ladder drops (`.06`, `.04`, `.03`, `.02`, `$0.01`).
+     - Tracks days/weeks elapsed since first clearance tag date.
+     - Scores "penny likelihood" (e.g., `>= 14 weeks` on clearance or `.03/.02` going offline).
+  5. `src/alerts.py` — Console + optional webhook formatter (Discord) for state-change alerts filtered by store/ZIP. The webhook is only used when `PENNYBOT_WEBHOOK_URL` is set.
+  6. `src/seed_data.py` — Placeholder Charlottesville store and sample SKUs (not real store data).
+
+## Data Conventions
+- Always store prices in integer cents (`price_cents`) to avoid float rounding bugs.
+- Keep `price_snapshots` append-only (enforced by triggers) with UTC ISO-8601 timestamps.
+- Distinguish `estimated` (ladder/history-based) vs. `verified` (confirmed `$0.01` register scan/receipt) statuses explicitly. Plain stage drops carry status `observed`.
+- Alerts are deduplicated by `(store_id, sku, alert_type, stage)`.
+- The database path is `PENNYBOT_DB` or `--db`, defaulting to `./pennybot.db`.
+
+## Commands
+- `pytest` — Run unit tests for diff logic, markdown detection, and alert deduplication.
+- `python -m src.cli seed` — Load sample Charlottesville test SKUs and multi-week price history.
+- `python -m src.cli run-diff` — Evaluate latest snapshots and print newly triggered alerts.
+- `python -m src.cli import-csv <file>` — Import observed shelf prices (`sku,price_cents` required; see `data/sample_import.csv`).
+- `python -m src.cli submit-scan --sku <SKU> --price-cents 1` — Log a verified in-store scan.
+- `python -m src.cli status` — Show the current stage of every tracked SKU.
