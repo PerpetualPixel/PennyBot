@@ -16,7 +16,7 @@ from datetime import datetime
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from . import catalog, diff_engine
 from .alerts import format_cents
@@ -80,6 +80,7 @@ def dashboard_rows(
         rows.append({
             "sku": row["sku"],
             "upc": row["upc"],
+            "model_number": row["model_number"],
             "name": row["name"],
             "category": row["category"],
             "store_id": row["store_id"],
@@ -137,6 +138,7 @@ display:flex;flex-direction:column;align-items:center;justify-content:center;col
 .badge{font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .badge.penny{background:var(--accent);color:#fff}
 .meta{margin:2px 0 8px;color:var(--muted);font-size:13px}
+.meta b{color:var(--ink)}.meta a{color:inherit}
 .prices{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;font-variant-numeric:tabular-nums}
 .now{font-size:22px;font-weight:700}
 .was{color:var(--muted)}
@@ -206,7 +208,13 @@ def _card(row: dict) -> str:
                  'loading="lazy" referrerpolicy="no-referrer">')
     else:
         thumb = _PLACEHOLDER
-    meta = [f"SKU {e(row['sku'])}"]
+    meta = []
+    if row["model_number"]:
+        lookup = "https://www.homedepot.com/s/" + quote(row["model_number"], safe="")
+        meta.append(f'<b>Model# {e(row["model_number"])}</b> '
+                    f'(<a href="{e(lookup, quote=True)}" target="_blank" '
+                    'rel="noopener noreferrer">look up</a>)')
+    meta.append(f"SKU {e(row['sku'])}")
     if row["upc"]:
         meta.append(f"UPC {e(row['upc'])}")
     if row["category"]:
@@ -238,7 +246,7 @@ def _card(row: dict) -> str:
     facts.append(f'<span class="chip">Seen {e(row["last_observed_at"][:10])}</span>')
     badge_class = "badge penny" if row["stage"] == diff_engine.PENNY_STAGE else "badge"
     band = _band(row)
-    search = " ".join(str(row[k] or "") for k in ("name", "sku", "upc", "category")).lower()
+    search = " ".join(str(row[k] or "") for k in ("name", "sku", "upc", "model_number", "category")).lower()
     return f"""<article class="card" data-stage="{row['stage']}"
  data-category="{e(row['category'] or '', quote=True)}" data-search="{e(search, quote=True)}">
 <div class="thumb">{thumb}</div>
@@ -296,7 +304,7 @@ def render_page(
 {notice_html}
 <div class="tiles">{tiles_html}</div>
 <div class="controls">
-<input id="q" type="search" placeholder="Search name, SKU or UPC" aria-label="Search">
+<input id="q" type="search" placeholder="Search name, model, SKU or UPC" aria-label="Search">
 <select id="cat" aria-label="Category"><option value="">All categories</option>{options}</select>
 <label><input id="all" type="checkbox"> Show regular-price items</label>
 </div>

@@ -40,19 +40,23 @@ def upsert_item(
     upc: str | None = None,
     regular_price_cents: int | None = None,
     image_url: str | None = None,
+    model_number: str | None = None,
 ) -> None:
     """Insert an item, or fill in fields that are provided for an existing one."""
     conn.execute(
-        """INSERT INTO items (sku, upc, name, category, regular_price_cents, image_url)
-           VALUES (?, ?, ?, ?, ?, ?)
+        """INSERT INTO items
+               (sku, upc, name, category, regular_price_cents, image_url, model_number)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(sku) DO UPDATE SET
                upc = COALESCE(excluded.upc, items.upc),
                name = COALESCE(?, items.name),
                category = COALESCE(excluded.category, items.category),
                regular_price_cents =
                    COALESCE(excluded.regular_price_cents, items.regular_price_cents),
-               image_url = COALESCE(excluded.image_url, items.image_url)""",
-        (sku, upc, name or f"SKU {sku}", category, regular_price_cents, image_url, name),
+               image_url = COALESCE(excluded.image_url, items.image_url),
+               model_number = COALESCE(excluded.model_number, items.model_number)""",
+        (sku, upc, name or f"SKU {sku}", category, regular_price_cents, image_url,
+         model_number, name),
     )
 
 
