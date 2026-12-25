@@ -27,7 +27,18 @@ CREATE TABLE IF NOT EXISTS items (
     upc                  TEXT,
     name                 TEXT NOT NULL,
     category             TEXT,
-    regular_price_cents  INTEGER CHECK (regular_price_cents IS NULL OR regular_price_cents > 0)
+    regular_price_cents  INTEGER CHECK (regular_price_cents IS NULL OR regular_price_cents > 0),
+    image_url            TEXT
+);
+
+-- Where an item sits in a given store. User-entered; never fetched.
+CREATE TABLE IF NOT EXISTS item_locations (
+    store_id    TEXT NOT NULL REFERENCES stores(store_id),
+    sku         TEXT NOT NULL REFERENCES items(sku),
+    aisle       TEXT,
+    bay         TEXT,
+    updated_at  TEXT NOT NULL,
+    PRIMARY KEY (store_id, sku)
 );
 
 CREATE TABLE IF NOT EXISTS price_snapshots (
@@ -105,6 +116,10 @@ def parse_ts(value: str) -> datetime:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    # Databases created before image_url existed need the column added.
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(items)")}
+    if "image_url" not in columns:
+        conn.execute("ALTER TABLE items ADD COLUMN image_url TEXT")
     conn.commit()
 
 

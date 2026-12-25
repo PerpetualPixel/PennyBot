@@ -6,7 +6,7 @@ import argparse
 import sqlite3
 import sys
 
-from . import alerts, catalog, diff_engine, ingest
+from . import alerts, catalog, diff_engine, ingest, web
 from .db import connect, parse_ts, utc_now
 from .seed_data import SAMPLE_ITEMS
 
@@ -21,6 +21,8 @@ def seed(conn: sqlite3.Connection, now=None) -> tuple[int, int]:
             conn, item["sku"], name=item["name"], category=item["category"],
             upc=item["upc"], regular_price_cents=item["regular_price_cents"],
         )
+        if catalog.get_location(conn, catalog.STORE_ID, item["sku"]) is None:
+            catalog.set_location(conn, catalog.STORE_ID, item["sku"], item["aisle"], item["bay"])
         already = conn.execute(
             "SELECT 1 FROM price_snapshots WHERE store_id = ? AND sku = ? LIMIT 1",
             (catalog.STORE_ID, item["sku"]),
@@ -110,7 +112,7 @@ def cmd_submit_scan(conn, args) -> int:
     try:
         ingest.submit_scan(
             conn, sku=args.sku, price_cents=args.price_cents, store_id=args.store_id,
-            method=args.method, note=args.note,
+            method=args.method, note=args.note, aisle=args.aisle, bay=args.bay,
         )
     except ingest.IngestError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -118,6 +120,30 @@ def cmd_submit_scan(conn, args) -> int:
     print(f"Recorded {args.method} for SKU {args.sku} at "
           f"{alerts.format_cents(args.price_cents)} (store {args.store_id}).")
     return _run_and_report(conn, store_id=args.store_id, sku=args.sku)
+
+
+def cmd_set_location(conn, args) -> int:
+    if catalog.get_item(conn, args.sku) is None or catalog.get_store(conn, args.store_id) is None:
+        print(f"error: unknown SKU {args.sku!r} or store {args.store_id!r}", file=sys.stderr)
+        return 2
+    if not (args.aisle or args.bay or args.image_url):
+        print("error: give at least one of --aisle, --bay, --image-url", file=sys.stderr)
+        return 2
+    if args.image_url:
+        if not args.image_url.lower().startswith(("http://", "https://")):
+            print("error: --image-url must be an http(s) URL", file=sys.stderr)
+            return 2
+        catalog.upsert_item(conn, args.sku, image_url=args.image_url)
+    if args.aisle or args.bay:
+        catalog.set_location(conn, args.store_id, args.sku, args.aisle, args.bay)
+    conn.commit()
+    print(f"Updated SKU {args.sku}.")
+    return 0
+
+
+def cmd_serve(conn, args) -> int:
+    web.serve(args.db, host=args.host, port=args.port)
+    return 0
 
 
 def cmd_status(conn, args) -> int:
@@ -150,7 +176,22 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--store-id", default=catalog.STORE_ID)
     p.add_argument("--method", choices=ingest.VALID_METHODS, default="scan")
     p.add_argument("--note")
+    p.add_argument("--aisle", help="aisle where you found it")
+    p.add_argument("--bay", help="bay where you found it")
     p.set_defaults(func=cmd_submit_scan)
+
+    p = sub.add_parser("set-location", help="record an item's aisle/bay or picture URL")
+    p.add_argument("--sku", required=True)
+    p.add_argument("--aisle")
+    p.add_argument("--bay")
+    p.add_argument("--image-url")
+    p.add_argument("--store-id", default=catalog.STORE_ID)
+    p.set_defaults(func=cmd_set_location)
+
+    p = sub.add_parser("serve", help="open the local dashboard (http://127.0.0.1:8765)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+    p.set_defaults(func=cmd_serve)
 
     p = sub.add_parser("status", help="show the current stage of every tracked SKU")
     p.add_argument("--store-id")

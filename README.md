@@ -10,7 +10,12 @@ python -m src.cli run-diff
 python -m src.cli import-csv data/sample_import.csv
 python -m src.cli submit-scan --sku 1003456 --price-cents 1
 python -m src.cli status
+python -m src.cli serve          # dashboard at http://127.0.0.1:8765
+python -m src.cli set-location --sku 1003456 --aisle 01 --bay 012
 pytest
 ```
+
+Product photos: drop `<sku>.jpg` into `data/images/`, or set an image URL with
+`set-location --image-url` or a CSV `image_url` column.
 
 See `CLAUDE.md` for architecture and data conventions.

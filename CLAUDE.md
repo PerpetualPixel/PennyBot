@@ -18,13 +18,16 @@ Build a small, local-first MVP that tracks Home Depot clearance price transition
      - Tracks days/weeks elapsed since first clearance tag date.
      - Scores "penny likelihood" (e.g., `>= 14 weeks` on clearance or `.03/.02` going offline).
   5. `src/alerts.py` — Console + optional webhook formatter (Discord) for state-change alerts filtered by store/ZIP. The webhook is only used when `PENNYBOT_WEBHOOK_URL` is set.
-  6. `src/seed_data.py` — Placeholder Charlottesville store and sample SKUs (not real store data).
+  6. `src/web.py` — Local dashboard (stdlib `http.server`, bound to 127.0.0.1): tracked items sorted by penny likelihood with description, picture, retail price and aisle/bay. Also serves `/api/items` as JSON.
+  7. `src/seed_data.py` — Placeholder Charlottesville store and sample SKUs (not real store data).
 
 ## Data Conventions
 - Always store prices in integer cents (`price_cents`) to avoid float rounding bugs.
 - Keep `price_snapshots` append-only (enforced by triggers) with UTC ISO-8601 timestamps.
 - Distinguish `estimated` (ladder/history-based) vs. `verified` (confirmed `$0.01` register scan/receipt) statuses explicitly. Plain stage drops carry status `observed`.
 - Alerts are deduplicated by `(store_id, sku, alert_type, stage)`.
+- Aisle/bay is per store (`item_locations`) and user-entered: `set-location`, `submit-scan --aisle/--bay`, or CSV `aisle`/`bay` columns. Seeded locations are placeholders.
+- Pictures are user-supplied: a file named `<sku>.jpg|jpeg|png|webp|gif` in `data/images/` (or `PENNYBOT_IMAGES`), or an http(s) `image_url` on the item. Nothing is downloaded from retailer sites.
 - The database path is `PENNYBOT_DB` or `--db`, defaulting to `./pennybot.db`.
 
 ## Commands
@@ -33,4 +36,6 @@ Build a small, local-first MVP that tracks Home Depot clearance price transition
 - `python -m src.cli run-diff` — Evaluate latest snapshots and print newly triggered alerts.
 - `python -m src.cli import-csv <file>` — Import observed shelf prices (`sku,price_cents` required; see `data/sample_import.csv`).
 - `python -m src.cli submit-scan --sku <SKU> --price-cents 1` — Log a verified in-store scan.
+- `python -m src.cli serve` — Open the dashboard at http://127.0.0.1:8765 (`--port` to change).
+- `python -m src.cli set-location --sku <SKU> --aisle 12 --bay 004` — Record where an item is shelved (`--image-url` sets its picture).
 - `python -m src.cli status` — Show the current stage of every tracked SKU.

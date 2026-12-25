@@ -117,7 +117,8 @@ def import_csv(
 
     Required columns: ``sku``, ``price_cents``. Optional: ``observed_at``
     (ISO-8601, UTC assumed if no offset; defaults to now), ``name``,
-    ``category``, ``upc``, ``regular_price_cents``, ``available_online``.
+    ``category``, ``upc``, ``regular_price_cents``, ``available_online``,
+    ``image_url`` (http/https), ``aisle``, ``bay``.
     Unknown SKUs are added to the catalog. Bad rows are skipped and reported.
     """
     result = ImportResult()
@@ -149,6 +150,11 @@ def import_csv(
                 except ValueError:
                     raise IngestError(f"invalid regular_price_cents {raw_regular!r}") from None
                 online = _parse_bool(row.get("available_online"))
+                image_url = (row.get("image_url") or "").strip() or None
+                if image_url and not image_url.lower().startswith(("http://", "https://")):
+                    raise IngestError(f"image_url must be an http(s) URL, got {image_url!r}")
+                aisle = (row.get("aisle") or "").strip() or None
+                bay = (row.get("bay") or "").strip() or None
                 catalog.upsert_item(
                     conn,
                     sku,
@@ -156,6 +162,7 @@ def import_csv(
                     category=(row.get("category") or "").strip() or None,
                     upc=(row.get("upc") or "").strip() or None,
                     regular_price_cents=regular,
+                    image_url=image_url,
                 )
                 record_snapshot(
                     conn,
@@ -166,6 +173,8 @@ def import_csv(
                     observed_at=observed_at,
                     available_online=online,
                 )
+                if aisle or bay:
+                    catalog.set_location(conn, store_id, sku, aisle, bay)
                 result.imported += 1
             except IngestError as exc:
                 result.errors.append(f"line {line_no}: {exc}")
@@ -182,6 +191,8 @@ def submit_scan(
     method: str = "scan",
     observed_at: datetime | None = None,
     note: str | None = None,
+    aisle: str | None = None,
+    bay: str | None = None,
 ) -> int:
     """Log a user-verified register scan or receipt.
 
@@ -206,5 +217,7 @@ def submit_scan(
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (store_id, sku, price_cents, method, to_iso(observed_at), snapshot_id, note),
     )
+    if aisle or bay:
+        catalog.set_location(conn, store_id, sku, aisle, bay)
     conn.commit()
     return cur.lastrowid

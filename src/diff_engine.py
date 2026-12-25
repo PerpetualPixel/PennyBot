@@ -89,6 +89,8 @@ class ItemState:
     days_on_clearance: int
     penny_likelihood: int
     verified_penny: bool
+    last_observed_at: datetime | None = None
+    available_online: bool = True
     alerts: list[Alert] = field(default_factory=list)
 
     @property
@@ -137,6 +139,8 @@ def evaluate_item(
         days_on_clearance=days,
         penny_likelihood=likelihood,
         verified_penny=is_verified,
+        last_observed_at=latest.observed_at,
+        available_online=latest.available_online,
     )
 
     def add(alert_type: str, status: str) -> None:
@@ -198,10 +202,13 @@ def tracked_items(
     sku: str | None = None,
 ) -> list[sqlite3.Row]:
     """(store, SKU) pairs that have at least one snapshot, with optional filters."""
-    query = """SELECT DISTINCT ps.store_id, ps.sku, i.name, i.category, s.zip_code
+    query = """SELECT DISTINCT ps.store_id, ps.sku, i.name, i.category, s.zip_code,
+                      i.upc, i.regular_price_cents, i.image_url, loc.aisle, loc.bay
                FROM price_snapshots ps
                JOIN items i ON i.sku = ps.sku
                JOIN stores s ON s.store_id = ps.store_id
+               LEFT JOIN item_locations loc
+                      ON loc.store_id = ps.store_id AND loc.sku = ps.sku
                WHERE 1 = 1"""
     params: list[str] = []
     for column, value in (("ps.store_id", store_id), ("s.zip_code", zip_code), ("ps.sku", sku)):
