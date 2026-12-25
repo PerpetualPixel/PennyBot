@@ -119,7 +119,8 @@ def import_csv(
     Required columns: ``sku``, ``price_cents``. Optional: ``observed_at``
     (ISO-8601, UTC assumed if no offset; defaults to now), ``name``,
     ``category``, ``upc``, ``regular_price_cents``, ``available_online``,
-    ``image_url`` (http/https), ``aisle``, ``bay``, ``verified`` (1 = a
+    ``model`` (manufacturer model number), ``image_url`` (http/https),
+    ``aisle``, ``bay``, ``verified`` (1 = a
     register scan or receipt you made yourself; recorded as crowdsourced).
     ``require_timestamp`` rejects rows without ``observed_at``, for files that
     are re-imported on every site build.
@@ -170,6 +171,8 @@ def import_csv(
                     upc=(row.get("upc") or "").strip() or None,
                     regular_price_cents=regular,
                     image_url=image_url,
+                    model_number=(row.get("model") or row.get("model_number") or "").strip()
+                    or None,
                 )
                 if verified:
                     submit_scan(conn, sku=sku, price_cents=price_cents, store_id=store_id,

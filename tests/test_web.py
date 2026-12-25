@@ -156,7 +156,7 @@ def test_build_site_sample_fallback_and_static_images(tmp_path, monkeypatch, cap
     assert cli.main(["--db", str(tmp_path / "a.db"), "build-site", "--out", str(out),
                      "--from-csv", str(empty)]) == 0
     page = (out / "index.html").read_text()
-    assert "Sample data." in page and "Updated 20" in page
+    assert "Sample data:" in page and "Updated 20" in page
     assert 'src="images/1004571.jpg"' in page
     assert (out / "images" / "1004571.jpg").read_bytes() == b"jpegbytes"
     assert (out / ".nojekyll").exists()
@@ -182,9 +182,37 @@ def test_build_site_from_csv(tmp_path, monkeypatch, capsys):
         ("555", "verified", "12", 2998)
     ]
     page = (out / "index.html").read_text()
-    assert "My Light" in page and "Sample data." not in page
+    assert "My Light" in page and "Sample data:" not in page
 
     (obs / "bad.csv").write_text("sku,price_cents\n555,1203\n")  # no observed_at
     assert cli.main(["--db", str(tmp_path / "c.db"), "build-site", "--out", str(tmp_path / "s2"),
                      "--from-csv", str(obs)]) == 1
     assert "observed_at is required" in capsys.readouterr().err
+
+
+def test_model_number_shown_searchable_and_linked(conn, tmp_path):
+    add_item(conn, "A", "Faucet", [(1, 3706)])
+    add_item(conn, "B", "No Model", [(1, 3706)])
+    catalog.upsert_item(conn, "A", model_number="HD67726W-1208D2")
+    rows = web.dashboard_rows(conn, as_of=NOW)
+    assert {r["sku"]: r["model_number"] for r in rows} == {"A": "HD67726W-1208D2", "B": None}
+    html = web.render_page(rows)
+    assert html.count("Model# ") == 1
+    assert "Model# HD67726W-1208D2" in html
+    assert 'href="https://www.homedepot.com/s/HD67726W-1208D2"' in html
+    assert "hd67726w-1208d2" in html  # in the card's search text
+
+    path = tmp_path / "m.csv"
+    path.write_text("sku,price_cents,model\nC,2206,ABC 12/3\n")
+    assert ingest.import_csv(conn, str(path)).imported == 1
+    assert catalog.get_item(conn, "C")["model_number"] == "ABC 12/3"
+    assert "/s/ABC%2012%2F3" in web.render_page(web.dashboard_rows(conn, as_of=NOW))
+
+
+def test_set_model_via_cli(tmp_path, capsys):
+    db = str(tmp_path / "t.db")
+    assert cli.main(["--db", db, "seed"]) == 0
+    assert cli.main(["--db", db, "set-location", "--sku", "1007725", "--model", "X-1"]) == 0
+    c = connect(db)
+    assert catalog.get_item(c, "1007725")["model_number"] == "X-1"
+    c.close()

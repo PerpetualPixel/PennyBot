@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS items (
     name                 TEXT NOT NULL,
     category             TEXT,
     regular_price_cents  INTEGER CHECK (regular_price_cents IS NULL OR regular_price_cents > 0),
-    image_url            TEXT
+    image_url            TEXT,
+    model_number         TEXT
 );
 
 -- Where an item sits in a given store. User-entered; never fetched.
@@ -116,10 +117,11 @@ def parse_ts(value: str) -> datetime:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
-    # Databases created before image_url existed need the column added.
+    # Databases created before these columns existed need them added.
     columns = {row[1] for row in conn.execute("PRAGMA table_info(items)")}
-    if "image_url" not in columns:
-        conn.execute("ALTER TABLE items ADD COLUMN image_url TEXT")
+    for column in ("image_url", "model_number"):
+        if column not in columns:
+            conn.execute(f"ALTER TABLE items ADD COLUMN {column} TEXT")
     conn.commit()
 
 

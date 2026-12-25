@@ -127,14 +127,16 @@ def cmd_set_location(conn, args) -> int:
     if catalog.get_item(conn, args.sku) is None or catalog.get_store(conn, args.store_id) is None:
         print(f"error: unknown SKU {args.sku!r} or store {args.store_id!r}", file=sys.stderr)
         return 2
-    if not (args.aisle or args.bay or args.image_url):
-        print("error: give at least one of --aisle, --bay, --image-url", file=sys.stderr)
+    if not (args.aisle or args.bay or args.image_url or args.model):
+        print("error: give at least one of --aisle, --bay, --model, --image-url", file=sys.stderr)
         return 2
     if args.image_url:
         if not args.image_url.lower().startswith(("http://", "https://")):
             print("error: --image-url must be an http(s) URL", file=sys.stderr)
             return 2
         catalog.upsert_item(conn, args.sku, image_url=args.image_url)
+    if args.model:
+        catalog.upsert_item(conn, args.sku, model_number=args.model)
     if args.aisle or args.bay:
         catalog.set_location(conn, args.store_id, args.sku, args.aisle, args.bay)
     conn.commit()
@@ -165,7 +167,8 @@ def cmd_build_site(conn, args) -> int:
                 return 1
         else:
             seed(conn)
-            notice = (f"Sample data. Add a CSV of your own observations to "
+            notice = (f"Sample data: these items, prices and locations are made up and are "
+                      f"not real products or prices at any store. Add a CSV of your own observations to "
                       f"{args.from_csv}/ to replace it.")
     path = web.export_site(conn, args.out, notice=notice)
     print(f"Wrote {path}")
@@ -211,6 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--aisle")
     p.add_argument("--bay")
     p.add_argument("--image-url")
+    p.add_argument("--model", help="manufacturer model number, e.g. HD67726W-1208D2")
     p.add_argument("--store-id", default=catalog.STORE_ID)
     p.set_defaults(func=cmd_set_location)
 

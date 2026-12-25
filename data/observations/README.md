@@ -5,7 +5,7 @@ time you see a price in the store, commit, and the dashboard rebuilds itself.
 Until a CSV exists here, the site shows sample data.
 
 Required columns: `sku`, `price_cents`, `observed_at` (UTC, e.g. `2026-12-20T15:30:00Z`).
-Optional: `name`, `category`, `upc`, `regular_price_cents`, `aisle`, `bay`, `image_url`,
+Optional: `model` (manufacturer model number, shown with a look-up link), `name`, `category`, `upc`, `regular_price_cents`, `aisle`, `bay`, `image_url`,
 `available_online` (1/0), `verified` (1 = you scanned it at the register or have the receipt).
 
 ```csv

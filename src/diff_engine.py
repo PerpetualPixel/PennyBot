@@ -203,7 +203,8 @@ def tracked_items(
 ) -> list[sqlite3.Row]:
     """(store, SKU) pairs that have at least one snapshot, with optional filters."""
     query = """SELECT DISTINCT ps.store_id, ps.sku, i.name, i.category, s.zip_code,
-                      i.upc, i.regular_price_cents, i.image_url, loc.aisle, loc.bay
+                      i.upc, i.model_number, i.regular_price_cents, i.image_url,
+                      loc.aisle, loc.bay
                FROM price_snapshots ps
                JOIN items i ON i.sku = ps.sku
                JOIN stores s ON s.store_id = ps.store_id
